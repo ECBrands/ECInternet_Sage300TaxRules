@@ -11,15 +11,22 @@ use Magento\Framework\App\Helper\AbstractHelper;
 
 class Data extends AbstractHelper
 {
-    public const CONFIG_PATH_ENABLED                  = 'sage300taxrules/taxgroupsettings/taxgroup';
+    public const CONFIG_PATH_ENABLED                  = 'sage300taxrules/general/enable';
 
+    // TODO: Add setting
     public const CONFIG_PATH_DEFAULT_TAX_GROUP        = 'sage300taxrules/taxgroupsettings/taxgroup';
 
+    // TODO: Add setting
     public const CONFIG_PATH_GOOGLE_API_KEY           = 'sage300taxrules/taxgroupsettings/googleapikey';
 
     public const ATTRIBUTE_CUSTOMER_ADDRESS_TAX_GROUP = 'codetaxgrp';
 
-    public function isEnabled()
+    /**
+     * Is module enabled?
+     *
+     * @return bool
+     */
+    public function isModuleEnabled()
     {
         return $this->scopeConfig->isSetFlag(self::CONFIG_PATH_ENABLED);
     }
