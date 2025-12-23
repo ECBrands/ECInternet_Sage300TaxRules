@@ -14,9 +14,9 @@ use ECInternet\Sage300TaxRules\Model\ResourceModel\Txgrp\CollectionFactory as Tx
 class TxgrpRepository implements TxgrpRepositoryInterface
 {
     /**
-     * @var \ECInternet\Sage300TaxRules\Model\ResourceModel\Txclass\CollectionFactory
+     * @var \ECInternet\Sage300TaxRules\Model\ResourceModel\Txgrp\CollectionFactory
      */
-    private $_txgrpCollectionFactory;
+    private $txgrpCollectionFactory;
 
     /**
      * @param \ECInternet\Sage300TaxRules\Model\ResourceModel\Txgrp\CollectionFactory $txgrpCollectionFactory
@@ -24,12 +24,12 @@ class TxgrpRepository implements TxgrpRepositoryInterface
     public function __construct(
         TxgrpCollectionFactory $txgrpCollectionFactory
     ) {
-        $this->_txgrpCollectionFactory = $txgrpCollectionFactory;
+        $this->txgrpCollectionFactory = $txgrpCollectionFactory;
     }
 
     public function get(string $taxGroup, int $transactionType)
     {
-        $collection = $this->_txgrpCollectionFactory->create()
+        $collection = $this->txgrpCollectionFactory->create()
             ->addFieldToFilter(Txgrp::COLUMN_GROUPID, ['eq' => $taxGroup])
             ->addFieldToFilter(Txgrp::COLUMN_TTYPE, ['eq' => $transactionType]);
 

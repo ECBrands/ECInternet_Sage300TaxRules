@@ -7,9 +7,19 @@ declare(strict_types=1);
 
 namespace ECInternet\Sage300TaxRules\Model\Sales\Total\Quote;
 
+use Magento\Customer\Api\Data\AddressInterfaceFactory;
+use Magento\Customer\Api\Data\RegionInterfaceFactory;
+use Magento\Framework\Serialize\Serializer\Json as JsonSerializer;
 use Magento\Quote\Api\Data\ShippingAssignmentInterface;
 use Magento\Quote\Model\Quote\Address\Total;
 use Magento\Quote\Model\Quote;
+use Magento\Tax\Api\Data\QuoteDetailsInterfaceFactory;
+use Magento\Tax\Api\Data\QuoteDetailsItemInterfaceFactory;
+use Magento\Tax\Api\Data\TaxClassKeyInterfaceFactory;
+use Magento\Tax\Helper\Data;
+use Magento\Tax\Api\TaxCalculationInterface;
+use Magento\Tax\Model\Config;
+use ECInternet\Sage300TaxRules\Logger\Logger;
 use ECInternet\Sage300TaxRules\Model\TaxCalculator;
 
 class Tax extends \Magento\Tax\Model\Sales\Total\Quote\Tax
@@ -17,12 +27,17 @@ class Tax extends \Magento\Tax\Model\Sales\Total\Quote\Tax
     /**
      * @var \ECInternet\Sage300TaxRules\Logger\Logger
      */
-    private $_logger;
+    private $logger;
+
+    /**
+     * @var \ECInternet\Sage300TaxRules\Model\Config
+     */
+    private $config;
 
     /**
      * @var \ECInternet\Sage300TaxRules\Model\TaxCalculator
      */
-    private $_taxCalculator;
+    private $taxCalculator;
 
     /**
      * Tax constructor.
@@ -36,28 +51,40 @@ class Tax extends \Magento\Tax\Model\Sales\Total\Quote\Tax
      * @param \Magento\Customer\Api\Data\RegionInterfaceFactory      $customerAddressRegionFactory
      * @param \Magento\Tax\Helper\Data                               $taxData
      * @param \ECInternet\Sage300TaxRules\Logger\Logger              $logger
+     * @param \ECInternet\Sage300TaxRules\Model\Config               $config
      * @param \ECInternet\Sage300TaxRules\Model\TaxCalculator        $taxCalculator
      * @param \Magento\Framework\Serialize\Serializer\Json|null      $serializer
      */
     public function __construct(
-        \Magento\Tax\Model\Config $taxConfig,
-        \Magento\Tax\Api\TaxCalculationInterface $taxCalculationService,
-        \Magento\Tax\Api\Data\QuoteDetailsInterfaceFactory $quoteDetailsDataObjectFactory,
-        \Magento\Tax\Api\Data\QuoteDetailsItemInterfaceFactory $quoteDetailsItemDataObjectFactory,
-        \Magento\Tax\Api\Data\TaxClassKeyInterfaceFactory $taxClassKeyDataObjectFactory,
-        \Magento\Customer\Api\Data\AddressInterfaceFactory $customerAddressFactory,
-        \Magento\Customer\Api\Data\RegionInterfaceFactory $customerAddressRegionFactory,
-        \Magento\Tax\Helper\Data $taxData,
-        \ECInternet\Sage300TaxRules\Logger\Logger $logger,
+        Config $taxConfig,
+        TaxCalculationInterface $taxCalculationService,
+        QuoteDetailsInterfaceFactory $quoteDetailsDataObjectFactory,
+        QuoteDetailsItemInterfaceFactory $quoteDetailsItemDataObjectFactory,
+        TaxClassKeyInterfaceFactory $taxClassKeyDataObjectFactory,
+        AddressInterfaceFactory $customerAddressFactory,
+        RegionInterfaceFactory $customerAddressRegionFactory,
+        Data $taxData,
+        Logger $logger,
+        \ECInternet\Sage300TaxRules\Model\Config $config,
         TaxCalculator $taxCalculator,
-        \Magento\Framework\Serialize\Serializer\Json $serializer = null
+        JsonSerializer $serializer = null
     ) {
         parent::__construct($taxConfig, $taxCalculationService, $quoteDetailsDataObjectFactory, $quoteDetailsItemDataObjectFactory, $taxClassKeyDataObjectFactory, $customerAddressFactory, $customerAddressRegionFactory, $taxData, $serializer);
 
-        $this->_logger = $logger;
-        $this->_taxCalculator = $taxCalculator;
+        $this->logger        = $logger;
+        $this->config        = $config;
+        $this->taxCalculator = $taxCalculator;
     }
 
+    /**
+     * Collect tax totals for quote address
+     *
+     * @param \Magento\Quote\Model\Quote                          $quote
+     * @param \Magento\Quote\Api\Data\ShippingAssignmentInterface $shippingAssignment
+     * @param \Magento\Quote\Model\Quote\Address\Total            $total
+     *
+     * @return $this|\ECInternet\Sage300TaxRules\Model\Sales\Total\Quote\Tax
+     */
     public function collect(
         Quote $quote,
         ShippingAssignmentInterface $shippingAssignment,
@@ -90,15 +117,17 @@ class Tax extends \Magento\Tax\Model\Sales\Total\Quote\Tax
         $this->processExtraTaxables($total, $itemsByType);
 
         // CUSTOM START
-        $taxAmount = $this->getTaxAmount($quote, $shippingAssignment);
-        $this->log('collect()', ['taxAmount' => $taxAmount]);
+        if ($this->config->isModuleEnabled()) {
+            $taxAmount = $this->getTaxAmount($quote, $shippingAssignment);
+            $this->log('collect()', ['taxAmount' => $taxAmount]);
 
-        if ($taxAmount !== null) {
-            $total->setTaxAmount($taxAmount);
-            $total->setGrandTotal($total->getGrandTotal() + $taxAmount);
+            if ($taxAmount !== null) {
+                $total->setTaxAmount($taxAmount);
+                $total->setGrandTotal($total->getGrandTotal() + $taxAmount);
 
-            $total->setBaseTaxAmount($taxAmount);
-            $total->setBaseGrandTotal($total->getBaseGrandTotal() + $taxAmount);
+                $total->setBaseTaxAmount($taxAmount);
+                $total->setBaseGrandTotal($total->getBaseGrandTotal() + $taxAmount);
+            }
         }
         // CUSTOM END
 
@@ -114,6 +143,8 @@ class Tax extends \Magento\Tax\Model\Sales\Total\Quote\Tax
     }
 
     /**
+     * Get tax amount
+     *
      * @param \Magento\Quote\Model\Quote                          $quote
      * @param \Magento\Quote\Api\Data\ShippingAssignmentInterface $shippingAssignment
      *
@@ -125,24 +156,26 @@ class Tax extends \Magento\Tax\Model\Sales\Total\Quote\Tax
     ) {
         $this->log('getTaxAmount()', ['quoteSubtotal' => $quote->getSubtotal()]);
 
-        if ($shipping = $shippingAssignment->getShipping()) {
-            if ($shippingAddress = $shipping->getAddress()) {
-                $sageRate = $this->_taxCalculator->getSageRate($shippingAddress);
-                $this->log('getTaxAmount()', ['sageRate' => $sageRate]);
+        $shipping = $shippingAssignment->getShipping();
+        if (!$shipping) {
+            $this->log('getTaxAmount() - Null shipping');
+            return null;
+        }
 
-                if ($sageRate !== null) {
-                    $taxRate = ($sageRate > 0) ? $sageRate / 100 : 0;
-                    $this->log('getTaxAmount()', ['taxRate' => $taxRate]);
+        if ($shippingAddress = $shipping->getAddress()) {
+            $sageRate = $this->taxCalculator->getSageRate($shippingAddress);
+            $this->log('getTaxAmount()', ['sageRate' => $sageRate]);
 
-                    return $taxRate * $quote->getSubtotal();
-                } else {
-                    $this->log('getTaxAmount() - Null sageRate');
-                }
+            if ($sageRate !== null) {
+                $taxRate = ($sageRate > 0) ? $sageRate / 100 : 0;
+                $this->log('getTaxAmount()', ['taxRate' => $taxRate]);
+
+                return $taxRate * $quote->getSubtotal();
             } else {
-                $this->log('getTaxAmount() - Null shippingAddress');
+                $this->log('getTaxAmount() - Null sageRate');
             }
         } else {
-            $this->log('getTaxAmount() - Null shipping');
+            $this->log('getTaxAmount() - Null shippingAddress');
         }
 
         return null;
@@ -158,6 +191,6 @@ class Tax extends \Magento\Tax\Model\Sales\Total\Quote\Tax
      */
     private function log(string $message, array $extra = [])
     {
-        $this->_logger->info('Model/Sales/Total/Quote/Tax - ' . $message, $extra);
+        $this->logger->info('Model/Sales/Total/Quote/Tax - ' . $message, $extra);
     }
 }

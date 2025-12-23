@@ -87,84 +87,103 @@ class TaxCalculator
     ) {
         $this->log('getSageRate()', ['shippingAddress' => $shippingAddress->getData()]);
 
+        /** @var \Magento\Customer\Api\Data\AddressInterface $address */
         $address = $this->getCustomerAddress($shippingAddress);
         if ($address === null) {
-            $this->log('getSageRate()', ['message' => 'Address is null']);
+            $this->log('getSageRate()', ['message' => 'Unable to retrieve customer address']);
             return null;
         }
 
-        if ($taxGroupCode = $this->getAddressTaxGroupCode($address)) {
-            if ($taxGroup = $this->getTaxGroup($taxGroupCode)) {
-                $taxAuthority1 = $taxGroup->getTaxAuthority1();
-                $this->log('getSageRate()', ['taxAuthority1' => $taxAuthority1]);
-
-                if (empty($taxAuthority1)) {
-                    $this->log('getSageRate()', ['message' => 'Tax Authority 1 is empty']);
-                    return null;
-                }
-
-                $addressTaxClass1 = $this->getAddressTaxClass1($address);
-                if (empty($addressTaxClass1)) {
-                    $this->log('getSageRate()', ['message' => 'Address Tax Class 1 is empty']);
-                    return null;
-                }
-
-                $taxClass = $this->getTaxClass($taxAuthority1, $addressTaxClass1);
-                if ($taxClass === null) {
-                    $this->log('getSageRate()', ['message' => 'Tax Class not found']);
-                    return null;
-                }
-
-                if ($taxClass->getExempt()) {
-                    $this->log('getSageRate()', ['message' => 'Tax Class is exempt']);
-                    return 0.0;
-                }
-
-                $taxCalculationMethod = $taxGroup->getTaxCalculationMethod();
-                if ($taxCalculationMethod === null) {
-                    $this->log('getSageRate()', ['message' => 'Tax Calculation Method is null']);
-                    return 0.0;
-                }
-
-                // Rate placeholders
-                $taxRate1 = 0.0;
-                $taxRate2 = 0.0;
-                $taxRate3 = 0.0;
-                $taxRate4 = 0.0;
-                $taxRate5 = 0.0;
-
-                if ($taxCalculationMethod === 1) {
-                    $this->log('getSageRate() - Calculation method: By summary');
-                    $taxRate = $this->getTaxRate($taxAuthority1, $addressTaxClass1);
-                    if ($taxRate === null) {
-                        $this->log("getSageRate() - Unable to find tax rate with tax authority [$taxAuthority1] and buyer class [$addressTaxClass1]");
-                        return 0.0;
-                    }
-
-                    $taxRate1 = $taxRate->getItemRate1();
-                    $this->log('getSageRate()', ['taxRate1' => $taxRate1]);
-                } elseif ($taxCalculationMethod === 2) {
-                    $this->log('getSageRate() - Calculation method: By detail');
-                    $taxStateDetails = $this->getTaxStateDetails($taxGroupCode, $taxAuthority1);
-                    if ($taxStateDetails === null) {
-                        $this->log("getSageRate() - Unable to find tax state details with tax group [$taxGroupCode] and tax authority [$taxAuthority1]");
-                        return 0.0;
-                    }
-
-                    $taxRate1 = $taxStateDetails->getTaxRate0101();
-                    $this->log('getSageRate()', ['taxRate1' => $taxRate1]);
-                }
-
-                $totalTaxRate = $taxRate1 + $taxRate2 + $taxRate3 + $taxRate4 + $taxRate5;
-                $this->log('getSageRate()', ['totalTaxRate' => $totalTaxRate]);
-
-                return $totalTaxRate;
-            }
+        $taxGroupCode = $this->getAddressTaxGroupCode($address);
+        if (!$taxGroupCode) {
+            $this->log('getSageRate()', ['message' => "Address 'codetaxgrp' empty"]);
+            return null;
         }
 
-        return null;
+        $taxGroup = $this->getTaxGroup($taxGroupCode);
+        if (!$taxGroup) {
+            $this->log('getSage()', ['message' => 'Tax group empty']);
+            return null;
+        }
+
+        $taxAuthority1 = $taxGroup->getTaxAuthority1();
+        $this->log('getSageRate()', ['taxAuthority1' => $taxAuthority1]);
+
+        if (empty($taxAuthority1)) {
+            $this->log('getSageRate()', ['message' => 'Tax Authority 1 is empty']);
+            return null;
+        }
+
+        $addressTaxClass1 = $this->getAddressTaxClass1($address);
+        if (empty($addressTaxClass1)) {
+            $this->log('getSageRate()', ['message' => 'Address Tax Class 1 is empty']);
+            return null;
+        }
+
+        $taxClass = $this->getTaxClass($taxAuthority1, $addressTaxClass1);
+        if ($taxClass === null) {
+            $this->log('getSageRate()', ['message' => 'Tax Class not found']);
+            return null;
+        }
+
+        if ($taxClass->getExempt()) {
+            $this->log('getSageRate()', ['message' => 'Tax Class is exempt']);
+            return 0.0;
+        }
+
+        // Rate placeholders
+        $taxRate1 = 0.0;
+        $taxRate2 = 0.0;
+        $taxRate3 = 0.0;
+        $taxRate4 = 0.0;
+        $taxRate5 = 0.0;
+
+        $taxCalculationMethod = $taxGroup->getTaxCalculationMethod();
+        $this->log('getSageRate()', ['taxCalculationMethod' => $taxCalculationMethod]);
+
+        if ($taxCalculationMethod === 1) {
+            $this->log('getSageRate() - Calculation method: By summary');
+
+            $taxRate = $this->getTaxRate($taxAuthority1, $addressTaxClass1);
+            if ($taxRate === null) {
+                $this->log('getSageRate() - Unable to find tax rate', [
+                    'taxAuthority1'    => $taxAuthority1,
+                    'addressTaxClass1' => $addressTaxClass1
+                ]);
+
+                return 0.0;
+            }
+
+            $taxRate1 = $taxRate->getItemRate1();
+            $this->log('getSageRate()', ['taxRate1' => $taxRate1]);
+        } elseif ($taxCalculationMethod === 2) {
+            $this->log('getSageRate() - Calculation method: By detail');
+
+            $taxStateDetails = $this->getTaxStateDetails($taxGroupCode, $taxAuthority1);
+            if ($taxStateDetails === null) {
+                $this->log('getSageRate() - Unable to find tax state details', [
+                    'taxGroupCode'  => $taxGroupCode,
+                    'taxAuthority1' => $taxAuthority1
+                ]);
+
+                return 0.0;
+            }
+
+            $taxRate1 = $taxStateDetails->getTaxRate0101();
+            $this->log('getSageRate()', ['taxRate1' => $taxRate1]);
+        }
+
+        $totalTaxRate = $taxRate1 + $taxRate2 + $taxRate3 + $taxRate4 + $taxRate5;
+        $this->log('getSageRate()', ['totalTaxRate' => $totalTaxRate]);
+
+        return $totalTaxRate;
     }
 
+    /**
+     * @param \Magento\Quote\Api\Data\AddressInterface $address
+     *
+     * @return \Magento\Customer\Api\Data\AddressInterface|null
+     */
     private function getCustomerAddress(
         AddressInterface $address
     ) {
@@ -175,6 +194,7 @@ class TaxCalculator
             $this->log('getCustomerAddress()', ['message' => 'Customer Address ID is null']);
             return null;
         }
+
         if (!is_numeric($customerAddressId)) {
             $this->log('getCustomerAddress()', ['message' => 'Customer Address ID is not numeric']);
             return null;
@@ -194,6 +214,8 @@ class TaxCalculator
         $this->log('getAddressTaxGroupCode()');
 
         $addressTaxGroupCode = $this->getAddressCustomAttribute($address, 'codetaxgrp');
+        $this->log('getAddressTaxGroupCode()', ['addressTaxGroupCode' => $addressTaxGroupCode]);
+
         if ($addressTaxGroupCode !== null) {
             return (string)$addressTaxGroupCode;
         }

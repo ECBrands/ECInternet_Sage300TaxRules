@@ -17,26 +17,26 @@ class AddTaxAttributesToCustomerAddress implements DataPatchInterface
     /**
      * @var \Magento\Eav\Model\Config
      */
-    private $_eavConfig;
+    private $eavConfig;
 
     /**
      * @var \Magento\Eav\Setup\EavSetupFactory
      */
-    private $_eavSetupFactory;
+    private $eavSetupFactory;
 
     /**
      * @var \Magento\Framework\Setup\ModuleDataSetupInterface
      */
-    private $_moduleDataSetup;
+    private $moduleDataSetup;
 
     public function __construct(
         Config $eavConfig,
         EavSetupFactory $eavSetupFactory,
         ModuleDataSetupInterface $moduleDataSetup
     ) {
-        $this->_eavConfig       = $eavConfig;
-        $this->_eavSetupFactory = $eavSetupFactory;
-        $this->_moduleDataSetup = $moduleDataSetup;
+        $this->eavConfig       = $eavConfig;
+        $this->eavSetupFactory = $eavSetupFactory;
+        $this->moduleDataSetup = $moduleDataSetup;
     }
 
     public static function getDependencies()
@@ -49,12 +49,16 @@ class AddTaxAttributesToCustomerAddress implements DataPatchInterface
         return [];
     }
 
+    /**
+     * @throws \Magento\Framework\Validator\ValidateException
+     * @throws \Magento\Framework\Exception\LocalizedException
+     */
     public function apply()
     {
-        $this->_moduleDataSetup->getConnection()->startSetup();
+        $this->moduleDataSetup->getConnection()->startSetup();
 
         /** @var \Magento\Eav\Setup\EavSetup $eavSetup */
-        $eavSetup = $this->_eavSetupFactory->create();
+        $eavSetup = $this->eavSetupFactory->create();
 
         $eavSetup->addAttribute('customer_address', 'codetaxgrp', [
             'type' => 'varchar',
@@ -69,7 +73,7 @@ class AddTaxAttributesToCustomerAddress implements DataPatchInterface
             'visible_on_front' => false
         ]);
 
-        $customAttribute = $this->_eavConfig->getAttribute('customer_address', 'codetaxgrp');
+        $customAttribute = $this->eavConfig->getAttribute('customer_address', 'codetaxgrp');
         $customAttribute->setData('used_in_forms', [
             'adminhtml_customer_address'
         ]);
@@ -89,11 +93,11 @@ class AddTaxAttributesToCustomerAddress implements DataPatchInterface
             'visible_on_front' => false
         ]);
 
-        $customAttribute = $this->_eavConfig->getAttribute('customer_address', 'taxstts1');
+        $customAttribute = $this->eavConfig->getAttribute('customer_address', 'taxstts1');
         $customAttribute->setData('used_in_forms', [
             'adminhtml_customer_address'
         ]);
 
-        $this->_moduleDataSetup->getConnection()->endSetup();
+        $this->moduleDataSetup->getConnection()->endSetup();
     }
 }
